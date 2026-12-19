@@ -50,7 +50,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Configuration
-MCP_SERVER_HOST = os.environ.get('CLAUDE_MCP_HOST', 'localhost')
+# Use 127.0.0.1 to avoid IPv6 resolution issues (localhost may resolve to ::1 first)
+MCP_SERVER_HOST = os.environ.get('CLAUDE_MCP_HOST', '127.0.0.1')
 MCP_SERVER_PORT = int(os.environ.get('CLAUDE_MCP_PORT', '8765'))
 MCP_SERVER_URL = f'http://{MCP_SERVER_HOST}:{MCP_SERVER_PORT}'
 
@@ -67,6 +68,7 @@ def _mcp_headers() -> dict:
     except Exception:
         pass
     return headers
+
 
 # Health monitoring settings
 HEALTH_CHECK_INTERVAL = 10  # seconds
@@ -193,17 +195,16 @@ def kill_existing_server():
                 except (ValueError, ProcessLookupError):
                     pass
 
-            # Give processes time to exit cleanly before escalating
             time.sleep(2.0)
 
             for pid in pids:
                 try:
                     pid = int(pid.strip())
-                    os.kill(pid, 0)  # check if still running
+                    os.kill(pid, 0)  # check if still alive
                     logger.warning(f"Process {pid} still alive after SIGTERM, sending SIGKILL")
                     os.kill(pid, signal.SIGKILL)
                 except (ValueError, ProcessLookupError):
-                    pass  # already gone
+                    pass
 
             time.sleep(0.5)
             return True
@@ -388,20 +389,23 @@ def process_message(message):
     """Process an incoming message from the extension."""
     logger.info(f"Processing message: {message.get('action', 'unknown')}")
 
-    # Check if this is a response to a screenshot command - save it!
-    if message.get('success') and message.get('data') and 'requestId' in message:
-        # This looks like a screenshot response - save it
-        logger.info("Received screenshot data, saving...")
-        save_result = handle_local_command({
-            'action': 'saveScreenshot',
-            'data': message.get('data'),
-            'filename': f'screenshot_{int(time.time())}.png'
-        })
-        if save_result:
-            logger.info(f"Screenshot saved: {save_result.get('filepath')}")
-            # Also forward the response to the server
-            forward_response_to_server(message)
-            return save_result
+    # If this is a response from the extension (has requestId but no action),
+    # forward it to the server so execute_tool() can wake up its waiter.
+    if 'requestId' in message and 'action' not in message:
+        logger.info(f"Forwarding response for requestId: {message.get('requestId')}")
+
+        # Save screenshot data locally if present
+        if message.get('success') and message.get('data'):
+            save_result = handle_local_command({
+                'action': 'saveScreenshot',
+                'data': message.get('data'),
+                'filename': f'screenshot_{int(time.time())}.png'
+            })
+            if save_result:
+                logger.info(f"Screenshot saved: {save_result.get('filepath')}")
+
+        forward_response_to_server(message)
+        return message
 
     # Try to handle locally first
     local_result = handle_local_command(message)
