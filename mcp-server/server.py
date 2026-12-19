@@ -76,7 +76,7 @@ MAIN_EVENT_LOOP: Optional[asyncio.AbstractEventLoop] = None
 # giving up. Launching takes ~15s while the HTTP port binds immediately.
 HEADLESS_STARTUP_TIMEOUT = float(os.environ.get('CLAUDE_BROWSER_HEADLESS_STARTUP_TIMEOUT', '45'))
 
-from safety import get_safety_guard
+from safety import _SENSITIVE_ARGS, get_safety_guard
 
 # API token for localhost HTTP authentication
 _TOKEN_FILE = Path.home() / '.claudecodebrowser' / 'api_token'
@@ -1008,7 +1008,7 @@ class MCPHTTPHandler(BaseHTTPRequestHandler):
 
     def execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Execute an MCP tool by sending command to browser via native host."""
-        _SENSITIVE = {'text', 'script', 'value', 'password'}
+        _SENSITIVE = _SENSITIVE_ARGS  # one list with the audit log, so new tools are masked here too
         log_args = {k: ('***' if k in _SENSITIVE else v) for k, v in arguments.items()}
         logger.info(f"Executing tool: {tool_name} with args: {log_args}")
 
