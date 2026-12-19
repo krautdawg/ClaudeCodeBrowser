@@ -25,15 +25,15 @@ HTTP_URL = f'http://{HTTP_HOST}:{HTTP_PORT}'
 # Server process reference
 server_process = None
 
-TOKEN_FILE = Path.home() / '.claudecodebrowser' / 'api_token'
+_TOKEN_FILE = Path.home() / '.claudecodebrowser' / 'api_token'
 
 
 def _api_headers(extra: Optional[dict] = None) -> dict:
     """Return HTTP headers including the API token if available."""
     headers = {'Content-Type': 'application/json'}
     try:
-        if TOKEN_FILE.exists():
-            headers['X-API-Key'] = TOKEN_FILE.read_text().strip()
+        if _TOKEN_FILE.exists():
+            headers['X-API-Key'] = _TOKEN_FILE.read_text().strip()
     except Exception:
         pass
     if extra:
